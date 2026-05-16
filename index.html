@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hazam AI - Asisten Cerdas Anda</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6; /* Gray-100 */
+        }
+        
+        /* Custom scrollbar for chat area */
+        #chat-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        #chat-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #chat-container::-webkit-scrollbar-thumb {
+            background-color: #cbd5e1; /* Slate-300 */
+            border-radius: 10px;
+        }
+        #chat-container::-webkit-scrollbar-thumb:hover {
+            background-color: #94a3b8; /* Slate-400 */
+        }
+
+        .typing-indicator span {
+            animation: blink 1.4s infinite both;
+            height: 6px;
+            width: 6px;
+            background-color: #3b82f6; /* Blue-500 */
+            border-radius: 50%;
+            display: inline-block;
+            margin: 0 2px;
+        }
+
+        .typing-indicator span:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .typing-indicator span:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes blink {
+            0% { opacity: .2; }
+            20% { opacity: 1; }
+            100% { opacity: .2; }
+        }
+
+        .markdown-body p { margin-bottom: 0.75em; }
+        .markdown-body p:last-child { margin-bottom: 0; }
+        .markdown-body code { background-color: #e2e8f0; padding: 0.2em 0.4em; border-radius: 0.25rem; font-family: monospace; font-size: 0.875em; }
+        .markdown-body pre { background-color: #1e293b; color: #f8fafc; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin-bottom: 1em; }
+        .markdown-body pre code { background-color: transparent; color: inherit; padding: 0; }
+        .markdown-body ul { list-style-type: disc; margin-left: 1.5em; margin-bottom: 1em; }
+        .markdown-body ol { list-style-type: decimal; margin-left: 1.5em; margin-bottom: 1em; }
+
+        /* Auth Animations */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.5s ease-out forwards;
+        }
+    </style>
+    <!-- Marked.js for parsing markdown response -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <!-- DOMPurify to sanitize HTML from marked to prevent XSS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+</head>
+<body class="h-screen w-full overflow-hidden text-gray-800 bg-gray-50">
+
+    <!-- Auth Container -->
+    <div id="auth-container" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gray-50 px-4 transition-opacity duration-500">
+        <div class="w-full max-w-sm animate-fade-in-up bg-white p-8 rounded-2xl shadow-sm border border-gray-200">
+            <div class="text-center mb-8">
+                <div class="w-12 h-12 bg-blue-600 text-white rounded-xl flex items-center justify-center text-2xl mx-auto mb-4 shadow-md">
+                    <i class="fa-solid fa-robot"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900 mb-2" id="auth-title">Selamat Datang</h1>
+                <p class="text-gray-500 text-sm" id="auth-subtitle">Masuk ke Hazam AI untuk melanjutkan</p>
+            </div>
+            
+            <form id="auth-form" class="space-y-4">
+                <div id="auth-alert" class="hidden"></div>
+                <div id="name-field" class="hidden opacity-0 transition-opacity duration-300">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap</label>
+                    <input type="text" id="auth-name" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm" placeholder="Masukkan nama Anda">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Alamat Email</label>
+                    <input type="email" id="auth-email" required class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm" placeholder="nama@email.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Kata Sandi</label>
+                    <input type="password" id="auth-password" required class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all text-sm" placeholder="••••••••">
+                </div>
+                <button type="submit" id="auth-submit-btn" class="w-full bg-blue-600 text-white font-medium py-3 rounded-xl hover:bg-blue-700 transition-colors flex justify-center items-center gap-2 mt-4 shadow-sm">
+                    <span id="auth-btn-text">Masuk</span>
+                </button>
+            </form>
+            
+            <div class="mt-6 text-center text-sm text-gray-600">
+                <span id="auth-toggle-text">Belum punya akun?</span>
+                <button type="button" id="auth-toggle-btn" class="text-blue-600 hover:text-blue-700 font-semibold ml-1">Daftar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- App Container -->
+    <div id="app-container" class="h-full w-full flex hidden opacity-0 transition-opacity duration-500">
+        <!-- Sidebar (Desktop) / Mobile Menu -->
+        <aside id="sidebar" class="w-64 bg-slate-900 text-white flex-shrink-0 hidden md:flex flex-col transition-all duration-300 transform -translate-x-full md:translate-x-0 absolute md:relative z-20 h-full">
+            <div class="p-4 flex items-center justify-between border-b border-slate-700">
+                <h1 class="font-bold text-xl flex items-center gap-2"><i class="fa-solid fa-robot text-blue-400"></i> Hazam AI</h1>
+                <button id="close-sidebar" class="md:hidden text-gray-400 hover:text-white p-2">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <div class="p-4 flex-1 overflow-y-auto">
+                <button id="new-chat-btn" class="w-full flex items-center gap-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium p-3 rounded-xl transition-colors mb-6 shadow-sm">
+                    <i class="fa-solid fa-plus"></i> Obrolan Baru
+                </button>
+                <div class="text-xs text-slate-500 font-semibold mb-3 uppercase tracking-wider">Riwayat Obrolan</div>
+                <div id="chat-history-list" class="space-y-1">
+                    <!-- History items will be inserted here -->
+                </div>
+            </div>
+            <div class="p-4 border-t border-slate-700 flex justify-between items-center text-xs text-slate-400">
+                <span>Hazam AI v1.0</span>
+                <button id="logout-btn" class="hover:text-red-400 transition-colors flex items-center gap-1" title="Keluar">
+                    <i class="fa-solid fa-right-from-bracket"></i> Keluar
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Chat Area -->
+        <main class="flex-1 flex flex-col h-full relative min-w-0">
+            <header class="h-14 border-b flex items-center justify-between px-4 bg-white/80 backdrop-blur-sm z-10 sticky top-0">
+                <div class="flex items-center gap-3">
+                    <button id="open-sidebar" class="md:hidden text-gray-500 hover:text-gray-800 p-2 rounded-md hover:bg-gray-100">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
+                    <h2 class="font-semibold text-lg md:hidden">Hazam AI</h2>
+                    <div class="hidden md:flex items-center gap-2 text-sm text-gray-500 bg-gray-100 px-3 py-1 rounded-full">
+                        <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                        Sistem AI Online
+                    </div>
+                </div>
+                <div>
+                    <button id="user-profile-btn" class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold shadow-sm" title="User Profile">
+                        U
+                    </button>
+                </div>
+            </header>
+
+            <!-- Chat Container -->
+            <div id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-6 w-full max-w-4xl mx-auto flex flex-col gap-6">
+                <!-- Welcome Message -->
+                <div id="welcome-message" class="flex flex-col items-center justify-center h-full text-center mt-4 md:mt-10">
+                    <div class="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center text-3xl mb-6 shadow-md">
+                        <i class="fa-solid fa-robot"></i>
+                    </div>
+                    <h2 class="text-2xl md:text-3xl font-bold text-gray-800 mb-2">Halo! Ada yang bisa saya bantu?</h2>
+                    <p class="text-gray-500 mb-8 max-w-md">Saya Hazam AI, asisten virtual Anda. Tanyakan apa saja, mulai dari pemrograman, menulis, hingga menerjemahkan.</p>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 w-full max-w-2xl">
+                        <button class="suggestion-btn text-left p-4 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all">
+                            <span class="block font-medium text-gray-800 mb-1"><i class="fa-regular fa-lightbulb text-yellow-500 mr-2"></i>Ide Kreatif</span>
+                            Bantu saya membuat judul video YouTube.
+                        </button>
+                        <button class="suggestion-btn text-left p-4 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all">
+                            <span class="block font-medium text-gray-800 mb-1"><i class="fa-solid fa-code text-blue-500 mr-2"></i>Pemrograman</span>
+                            Jelaskan cara kerja async/await di JavaScript.
+                        </button>
+                        <button class="suggestion-btn text-left p-4 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all">
+                            <span class="block font-medium text-gray-800 mb-1"><i class="fa-solid fa-pen-nib text-green-500 mr-2"></i>Menulis</span>
+                            Buatkan draf email profesional untuk meminta cuti.
+                        </button>
+                        <button class="suggestion-btn text-left p-4 rounded-xl border border-gray-200 hover:border-blue-300 hover:bg-blue-50 transition-all">
+                            <span class="block font-medium text-gray-800 mb-1"><i class="fa-solid fa-language text-purple-500 mr-2"></i>Terjemahkan</span>
+                            Terjemahkan kalimat ini ke bahasa Inggris.
+                        </button>
+                    </div>
+                </div>
+                <!-- Messages will be injected here -->
+            </div>
+
+            <!-- Input Area -->
+            <div class="p-4 bg-white border-t md:pb-6 z-10">
+                <div class="max-w-4xl mx-auto relative">
+                    <form id="chat-form" class="relative flex items-end shadow-sm border border-gray-300 bg-white rounded-2xl overflow-hidden focus-within:ring-1 focus-within:ring-blue-500 focus-within:border-blue-500 transition-all">
+                        <textarea id="user-input" rows="1" placeholder="Kirim pesan ke Hazam AI..." class="w-full max-h-32 py-3.5 pl-4 pr-12 bg-transparent border-none focus:ring-0 resize-none outline-none text-gray-800 text-[15px]" style="min-height: 52px;"></textarea>
+                        <button type="submit" id="send-btn" disabled class="absolute right-2 bottom-2 w-9 h-9 flex items-center justify-center rounded-xl bg-blue-600 text-white disabled:bg-gray-200 disabled:text-gray-400 transition-colors">
+                            <i class="fa-solid fa-arrow-up text-sm"></i>
+                        </button>
+                    </form>
+                    <div class="text-center mt-3 text-xs text-gray-400 font-medium">
+                        Hazam AI dapat membuat kesalahan. Harap periksa kembali informasi penting.
+                    </div>
+                </div>
+            </div>
+
+        <!-- Mobile Sidebar Overlay -->
+        <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-20 hidden md:hidden"></div>
+    </main>
+    </div> <!-- Close app-container -->
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // DOM Elements
+            const chatContainer = document.getElementById('chat-container');
+            const chatForm = document.getElementById('chat-form');
+            const userInput = document.getElementById('user-input');
+            const sendBtn = document.getElementById('send-btn');
+            const welcomeMessage = document.getElementById('welcome-message');
+            const suggestionBtns = document.querySelectorAll('.suggestion-btn');
+            
+            const sidebar = document.getElementById('sidebar');
+            const openSidebarBtn = document.getElementById('open-sidebar');
+            const closeSidebarBtn = document.getElementById('close-sidebar');
+            const sidebarOverlay = document.getElementById('sidebar-overlay');
+            const newChatBtn = document.getElementById('new-chat-btn');
+            const chatHistoryList = document.getElementById('chat-history-list');
+            const logoutBtn = document.getElementById('logout-btn');
+
+            const authContainer = document.getElementById('auth-container');
+            const appContainer = document.getElementById('app-container');
+            const authForm = document.getElementById('auth-form');
+            const authTitle = document.getElementById('auth-title');
+            const authSubtitle = document.getElementById('auth-subtitle');
+            const nameField = document.getElementById('name-field');
+            const authNameInput = document.getElementById('auth-name');
+            const authEmailInput = document.getElementById('auth-email');
+            const authPasswordInput = document.getElementById('auth-password');
+            const authBtnText = document.getElementById('auth-btn-text');
+            const authToggleText = document.getElementById('auth-toggle-text');
+            const authToggleBtn = document.getElementById('auth-toggle-btn');
+            const userProfileBtn = document.getElementById('user-profile-btn');
+            const authAlert = document.getElementById('auth-alert');
+            const authSubmitBtn = document.getElementById('auth-submit-btn');
+
+            // --- State Management ---
+            let currentUser = null;
+            let currentChatId = null;
+            let isGenerating = false;
+            let isLoginMode = true;
+
+            function loadUsers() {
+                return JSON.parse(localStorage.getItem('hazam_users') || '[]');
+            }
+
+            function saveUsers(users) {
+                localStorage.setItem('hazam_users', JSON.stringify(users));
+            }
+
+            function updateCurrentUser() {
+                const users = loadUsers();
+                const index = users.findIndex(u => u.email === currentUser.email);
+                if (index !== -1) {
+                    users[index] = currentUser;
+                    saveUsers(users);
+                }
+            }
+
+            // --- Auth UI Logic ---
+            function showAuthAlert(message, isError = true) {
+                authAlert.textContent = message;
+                authAlert.className = `text-sm text-center font-medium p-3 rounded-lg mb-2 block ${isError ? 'bg-red-50 text-red-600 border border-red-200' : 'bg-green-50 text-green-600 border border-green-200'}`;
+            }
+
+            function hideAuthAlert() {
+                authAlert.className = 'hidden';
+            }
+
+            authToggleBtn.addEventListener('click', () => {
+                isLoginMode = !isLoginMode;
+                hideAuthAlert();
+                if (isLoginMode) {
+                    authTitle.textContent = 'Selamat Datang';
+                    authSubtitle.textContent = 'Masuk ke Hazam AI untuk melanjutkan';
+                    nameField.classList.add('hidden');
+                    nameField.classList.remove('opacity-100');
+                    authNameInput.removeAttribute('required');
+                    authBtnText.textContent = 'Masuk';
+                    authToggleText.textContent = 'Belum punya akun?';
+                    authToggleBtn.textContent = 'Daftar';
+                } else {
+                    authTitle.textContent = 'Buat Akun';
+                    authSubtitle.textContent = 'Daftar untuk memulai dengan Hazam AI';
+                    nameField.classList.remove('hidden');
+                    setTimeout(() => nameField.classList.add('opacity-100'), 10);
+                    authNameInput.setAttribute('required', 'true');
+                    authBtnText.textContent = 'Daftar';
+                    authToggleText.textContent = 'Sudah punya akun?';
+                    authToggleBtn.textContent = 'Masuk';
+                }
+            });
+
+            // --- Init Application ---
+            function initApp(user) {
+                currentUser = user;
+                if (!currentUser.chats) currentUser.chats = []; // Backward compatibility
+                
+                // Set Profile Initial
+                const initial = currentUser.name.charAt(0).toUpperCase();
+                if (userProfileBtn) userProfileBtn.textContent = initial;
+
+                // Load Sidebar
+                renderSidebar();
+                startNewChat();
+
+                // Transition UI
+                authContainer.style.opacity = '0';
+                setTimeout(() => {
+                    authContainer.classList.add('hidden');
+                    appContainer.classList.remove('hidden');
+                    setTimeout(() => {
+                        appContainer.classList.add('opacity-100');
+                    }, 50);
+                }, 500);
+            }
+
+            // Check Auto-Login (Skip Auth Screen if logged in)
+            const activeEmail = localStorage.getItem('hazam_active_user');
+            if (activeEmail) {
+                const users = loadUsers();
+                const user = users.find(u => u.email === activeEmail);
+                if (user) {
+                    initApp(user);
+                }
+            }
+
+            // --- Form Submission (Login/Register) ---
+            authForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                hideAuthAlert();
+                
+                const originalText = authBtnText.textContent;
+                const email = authEmailInput.value.trim();
+                const password = authPasswordInput.value;
+                const nameInput = authNameInput.value.trim();
+                
+                let users = loadUsers();
+
+                if (!isLoginMode) {
+                    // Registration
+                    if (users.find(u => u.email === email)) {
+                        showAuthAlert('Email sudah terdaftar. Silakan Masuk.');
+                        return;
+                    }
+                    const newUser = { name: nameInput, email: email, password: password, chats: [] };
+                    users.push(newUser);
+                    saveUsers(users);
+                    
+                    showAuthAlert('Pendaftaran berhasil! Mengalihkan ke halaman masuk...', false);
+                    setTimeout(() => {
+                        authToggleBtn.click();
+                        authEmailInput.value = email;
+                        authPasswordInput.value = '';
+                    }, 1500);
+                    return;
+                } else {
+                    // Login
+                    const user = users.find(u => u.email === email && u.password === password);
+                    if (!user) {
+                        showAuthAlert('Email atau kata sandi salah.');
+                        return;
+                    }
+                    
+                    authBtnText.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Memproses...';
+                    authSubmitBtn.disabled = true;
+
+                    setTimeout(() => {
+                        localStorage.setItem('hazam_active_user', email);
+                        initApp(user);
+                        
+                        // Reset form
+                        authBtnText.textContent = originalText;
+                        authSubmitBtn.disabled = false;
+                        authForm.reset();
+                    }, 1000);
+                }
+            });
+
+            // --- Logout ---
+            if(logoutBtn) {
+                logoutBtn.addEventListener('click', () => {
+                    localStorage.removeItem('hazam_active_user');
+                    currentUser = null;
+                    currentChatId = null;
+                    
+                    // Reset UI
+                    appContainer.classList.remove('opacity-100');
+                    setTimeout(() => {
+                        appContainer.classList.add('hidden');
+                        authContainer.classList.remove('hidden');
+                        authContainer.style.opacity = '1';
+                        authEmailInput.value = '';
+                        authPasswordInput.value = '';
+                        // clear chats in UI
+                        chatContainer.querySelectorAll('.message-bubble').forEach(m => m.remove());
+                    }, 500);
+                });
+            }
+
+            // --- Chat Management ---
+            function renderSidebar() {
+                chatHistoryList.innerHTML = '';
+                
+                // Sort chats by ID (newest first)
+                const sortedChats = [...currentUser.chats].sort((a, b) => b.id - a.id);
+                
+                sortedChats.forEach(chat => {
+                    const btn = document.createElement('button');
+                    btn.className = `w-full text-left text-sm text-slate-300 hover:bg-slate-800 p-2.5 rounded-lg truncate transition-colors flex items-center gap-3 mt-1 ${currentChatId === chat.id ? 'bg-slate-800 text-white font-medium' : ''}`;
+                    btn.innerHTML = `<i class="fa-regular fa-message"></i> ${escapeHTML(chat.title)}`;
+                    
+                    btn.addEventListener('click', () => {
+                        loadChat(chat.id);
+                        if (window.innerWidth < 768) toggleSidebar();
+                    });
+                    
+                    chatHistoryList.appendChild(btn);
+                });
+            }
+
+            function loadChat(chatId) {
+                currentChatId = chatId;
+                const chat = currentUser.chats.find(c => c.id === chatId);
+                if (!chat) return;
+
+                // Clear current messages
+                chatContainer.querySelectorAll('.message-bubble').forEach(msg => msg.remove());
+                welcomeMessage.style.display = 'none';
+
+                // Render all messages
+                chat.messages.forEach(msg => {
+                    appendMessage(msg.role, msg.text, false);
+                });
+                
+                renderSidebar(); // Update active state
+                scrollToBottom();
+            }
+
+            function startNewChat() {
+                currentChatId = null;
+                chatContainer.querySelectorAll('.message-bubble').forEach(msg => msg.remove());
+                welcomeMessage.style.display = 'flex';
+                renderSidebar(); // Update active state
+            }
+
+            newChatBtn.addEventListener('click', () => {
+                startNewChat();
+                if (window.innerWidth < 768) toggleSidebar();
+            });
+
+            // --- UI Interaction ---
+            userInput.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = (this.scrollHeight) + 'px';
+                if (this.value.trim().length > 0 && !isGenerating) {
+                    sendBtn.removeAttribute('disabled');
+                } else {
+                    sendBtn.setAttribute('disabled', 'true');
+                }
+            });
+
+            userInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    if (!sendBtn.disabled) chatForm.dispatchEvent(new Event('submit'));
+                }
+            });
+
+            suggestionBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    let text = btn.innerText;
+                    text = text.replace(/.*\.\.\.\n?/, '').trim();
+                    userInput.value = text;
+                    userInput.dispatchEvent(new Event('input'));
+                    userInput.focus();
+                });
+            });
+
+            function toggleSidebar() {
+                const isClosed = sidebar.classList.contains('-translate-x-full');
+                if (isClosed) {
+                    sidebar.classList.remove('-translate-x-full');
+                    sidebar.classList.add('translate-x-0');
+                    sidebarOverlay.classList.remove('hidden');
+                } else {
+                    sidebar.classList.add('-translate-x-full');
+                    sidebar.classList.remove('translate-x-0');
+                    sidebarOverlay.classList.add('hidden');
+                }
+            }
+
+            openSidebarBtn.addEventListener('click', toggleSidebar);
+            closeSidebarBtn.addEventListener('click', toggleSidebar);
+            sidebarOverlay.addEventListener('click', toggleSidebar);
+
+            // --- Gemini API & Messaging ---
+            async function generateResponse(prompt, history) {
+                const apiKey = ""; 
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                
+                const contents = [];
+                const systemPrompt = "Anda adalah 'Hazam AI', asisten kecerdasan buatan yang sangat membantu, cerdas, dan ramah. Berbicaralah dengan bahasa Indonesia yang baik, sopan, namun tetap santai. Selalu berikan jawaban yang informatif.";
+
+                history.forEach(msg => {
+                    contents.push({
+                        role: msg.role === 'user' ? 'user' : 'model',
+                        parts: [{ text: msg.text }]
+                    });
+                });
+
+                contents.push({
+                    role: 'user',
+                    parts: [{ text: prompt }]
+                });
+
+                const payload = {
+                    contents: contents,
+                    systemInstruction: { parts: [{ text: systemPrompt }] }
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) throw new Error(`API error: ${response.status}`);
+                    const result = await response.json();
+                    
+                    if (result.candidates && result.candidates[0].content && result.candidates[0].content.parts) {
+                        return result.candidates[0].content.parts[0].text;
+                    } else {
+                        throw new Error("Invalid response structure from API");
+                    }
+                } catch (error) {
+                    console.error("API Error:", error);
+                    return "Maaf, saya mengalami kendala teknis. Silakan coba lagi.";
+                }
+            }
+
+            chatForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const message = userInput.value.trim();
+                if (!message || isGenerating) return;
+
+                if (welcomeMessage.style.display !== 'none') {
+                    welcomeMessage.style.display = 'none';
+                }
+
+                // If this is a new chat, create it in data structure
+                if (!currentChatId) {
+                    currentChatId = Date.now();
+                    let title = message.length > 25 ? message.substring(0, 25) + '...' : message;
+                    currentUser.chats.push({
+                        id: currentChatId,
+                        title: title,
+                        messages: []
+                    });
+                    renderSidebar(); // show new chat in sidebar
+                }
+
+                const currentChat = currentUser.chats.find(c => c.id === currentChatId);
+
+                // Add User Message
+                appendMessage('user', message, true);
+                currentChat.messages.push({ role: 'user', text: message });
+                updateCurrentUser(); // Save to local storage
+
+                // Reset input
+                userInput.value = '';
+                userInput.style.height = 'auto';
+                sendBtn.setAttribute('disabled', 'true');
+                
+                isGenerating = true;
+                const typingId = showTypingIndicator();
+
+                // Generate Response with history of current chat
+                const historyToPass = currentChat.messages.slice(0, -1); // all but current
+                const aiResponse = await generateResponse(message, historyToPass);
+
+                removeTypingIndicator(typingId);
+                
+                // Add AI Message
+                appendMessage('ai', aiResponse, true);
+                currentChat.messages.push({ role: 'ai', text: aiResponse });
+                updateCurrentUser(); // Save to local storage
+                
+                isGenerating = false;
+                if (userInput.value.trim().length > 0) sendBtn.removeAttribute('disabled');
+            });
+
+            function appendMessage(sender, text, scroll = true) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message-bubble flex w-full max-w-3xl ${sender === 'user' ? 'justify-end ml-auto' : 'justify-start mr-auto'}`;
+                
+                if (sender === 'user') {
+                    messageDiv.innerHTML = `
+                        <div class="bg-blue-600 text-white px-5 py-3 rounded-2xl rounded-tr-sm shadow-sm max-w-[85%] break-words">
+                            <p class="whitespace-pre-wrap">${escapeHTML(text)}</p>
+                        </div>
+                    `;
+                } else {
+                    const parsedHTML = DOMPurify.sanitize(marked.parse(text));
+                    messageDiv.innerHTML = `
+                        <div class="flex items-start gap-4 max-w-full">
+                            <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0 mt-1">
+                                <i class="fa-solid fa-robot text-sm"></i>
+                            </div>
+                            <div class="bg-white text-gray-800 px-5 py-4 rounded-2xl border shadow-sm max-w-full break-words markdown-body">
+                                ${parsedHTML}
+                            </div>
+                        </div>
+                    `;
+                }
+
+                chatContainer.appendChild(messageDiv);
+                if(scroll) scrollToBottom();
+            }
+
+            function showTypingIndicator() {
+                const id = 'typing-' + Date.now();
+                const typingDiv = document.createElement('div');
+                typingDiv.id = id;
+                typingDiv.className = 'message-bubble flex w-full max-w-3xl justify-start mr-auto';
+                typingDiv.innerHTML = `
+                    <div class="flex items-start gap-4">
+                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center flex-shrink-0 mt-1">
+                            <i class="fa-solid fa-robot text-sm"></i>
+                        </div>
+                        <div class="bg-white text-gray-800 px-5 py-4 rounded-2xl border shadow-sm flex items-center h-12">
+                            <div class="typing-indicator"><span></span><span></span><span></span></div>
+                        </div>
+                    </div>
+                `;
+                chatContainer.appendChild(typingDiv);
+                scrollToBottom();
+                return id;
+            }
+
+            function removeTypingIndicator(id) {
+                const indicator = document.getElementById(id);
+                if (indicator) indicator.remove();
+            }
+
+            function scrollToBottom() {
+                chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+            }
+
+            function escapeHTML(str) {
+                return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+            }
+        });
+    </script>
+</body>
+</html>
